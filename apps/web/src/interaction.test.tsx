@@ -265,7 +265,7 @@ describe('interactive limits and login availability', () => {
     expect(localStorage.getItem(UI_THEME_STORAGE_KEY)).toBe('auto');
   });
 
-  it('offers previous-week import from an empty report section', async () => {
+  it('offers import from an empty section and copies grouped text from the whole report', async () => {
     const report = {
       id: 'report-34',
       weekYear: 2026,
@@ -274,7 +274,23 @@ describe('interactive limits and login availability', () => {
       weekEnd: '2026-08-23',
       version: 1,
       author: { id: 'user-1', displayName: '测试用户' },
-      items: [],
+      items: [
+        {
+          id: 'item-1',
+          reportId: 'report-34',
+          importedFromItemId: null,
+          projectId: 'project-1',
+          categoryId: 'category-1',
+          type: 'next_plan',
+          contentMd: '验证客户端',
+          occurredOn: null,
+          progress: 'incomplete',
+          note: '',
+          position: 0,
+          version: 1,
+          tags: []
+        }
+      ],
       calendarDays: [],
       holidayDataAvailable: true
     };
@@ -289,8 +305,14 @@ describe('interactive limits and login availability', () => {
           weekEnd: '2026-08-16'
         }) as never;
       if (path === '/api/report-weeks/2026') return Promise.resolve({ year: 2026, weeks: [] }) as never;
-      if (path === '/api/projects') return Promise.resolve({ projects: [] }) as never;
-      if (path === '/api/categories') return Promise.resolve({ categories: [] }) as never;
+      if (path === '/api/projects')
+        return Promise.resolve({
+          projects: [{ id: 'project-1', name: '中原证券', color: '#CF4F1C', position: 0, archivedAt: null }]
+        }) as never;
+      if (path === '/api/categories')
+        return Promise.resolve({
+          categories: [{ id: 'category-1', name: '鸿蒙PC', position: 0, archivedAt: null }]
+        }) as never;
       throw new Error(`Unexpected API path: ${path}`);
     });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -335,14 +357,32 @@ describe('interactive limits and login availability', () => {
     });
     await userEvent.click(copyReport);
     expect(await screen.findByText('复制汇报失败，请检查浏览器剪贴板权限后重试。')).toBeTruthy();
+    const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
-      value: { writeText: vi.fn().mockResolvedValue(undefined) }
+      value: { writeText }
     });
     await userEvent.click(copyReport);
     const copiedReport = await screen.findByRole('button', { name: '已复制' });
     expect(copiedReport.textContent).toBe('');
     expect(copiedReport.getAttribute('title')).toBe('已复制');
+    expect(writeText).toHaveBeenCalledWith(
+      [
+        '第 34 周工作汇报（2026-08-17 至 2026-08-23）',
+        '汇报人：测试用户',
+        '',
+        '【本周完成】',
+        '无',
+        '',
+        '【其他记录】',
+        '无',
+        '',
+        '【下周计划】',
+        '中原证券',
+        '[鸿蒙PC]',
+        '1. 验证客户端（推进中）'
+      ].join('\n')
+    );
     await userEvent.click(openImport);
     expect(await screen.findByRole('dialog', { name: '引入上周任务' })).toBeTruthy();
   });

@@ -579,38 +579,38 @@ function ValidReportPage({ user }: { user: User }) {
 }
 
 export function buildReportText(report: WeeklyReport, projects: Project[], categories: ReportCategory[]) {
-  const projectNames = new Map(projects.map((project) => [project.id, project.name]));
-  const categoryNames = new Map(categories.map((category) => [category.id, category.name]));
   const lines = [
     `第 ${report.weekNumber} 周工作汇报（${report.weekStart} 至 ${report.weekEnd}）`,
     `汇报人：${report.author.displayName}`,
     ''
   ];
   for (const type of copySections) {
-    lines.push(`【${sectionLabels[type]}】`);
-    const items = groupItemsByProjectAndCategory(
+    const groups = groupItemsByProjectAndCategory(
       report.items.filter((item) => item.type === type),
       projects,
       categories
-    )
-      .flatMap((group) => group.categoryGroups.flatMap((categoryGroup) => categoryGroup.items))
-      .filter((item) => item.contentMd.trim());
-    if (!items.length) lines.push('无');
-    else
-      items.forEach((item, index) => {
-        const project = item.projectId ? projectNames.get(item.projectId) : null;
-        const meta = [project, progressLabels[item.progress], item.note && `备注：${item.note}`]
-          .filter(Boolean)
-          .join(' · ');
-        const summary =
-          summarizeMarkdown(item.contentMd) || (item.contentMd.trim() ? '详见周报详情' : '暂无内容');
-        const category = item.categoryId ? categoryNames.get(item.categoryId) : null;
-        const occurred = item.occurredOn ? ` [${item.occurredOn}]` : '';
-        lines.push(
-          `${index + 1}. [${category ?? '未分类'}]${occurred} ${summary}${meta ? `（${meta}）` : ''}`
-        );
-      });
-    lines.push('');
+    );
+    const projectBlocks: string[] = [];
+    let itemNumber = 0;
+    for (const { project, categoryGroups } of groups) {
+      const projectLines = [project?.name ?? '未归属'];
+      for (const { category, items } of categoryGroups) {
+        const visibleItems = items.filter((item) => item.contentMd.trim());
+        if (!visibleItems.length) continue;
+        projectLines.push(`[${category?.name ?? '未分类'}]`);
+        for (const item of visibleItems) {
+          const meta = [progressLabels[item.progress], item.note && `备注：${item.note}`]
+            .filter(Boolean)
+            .join(' · ');
+          const summary = summarizeMarkdown(item.contentMd) || '详见周报详情';
+          const occurred = item.occurredOn ? `[${item.occurredOn}] ` : '';
+          itemNumber += 1;
+          projectLines.push(`${itemNumber}. ${occurred}${summary}${meta ? `（${meta}）` : ''}`);
+        }
+      }
+      if (projectLines.length > 1) projectBlocks.push(projectLines.join('\n'));
+    }
+    lines.push(`【${sectionLabels[type]}】`, projectBlocks.join('\n\n') || '无', '');
   }
   return lines.join('\n').trim();
 }
