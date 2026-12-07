@@ -128,6 +128,9 @@ describe('weekly report category presentation', () => {
       note: '本地备注',
       occurredOn: '2026-08-19'
     });
+    expect(buildReportText(latest, projects, categories)).toContain(
+      '1. [2026-08-19] 刚刚输入的内容（推进中 · 备注：本地备注）'
+    );
   });
 
   it('selects supported clipboard images without intercepting ordinary clipboard data', () => {
@@ -207,7 +210,10 @@ describe('weekly report category presentation', () => {
     expect(groups.map((group) => group.key)).toEqual([second.id, first.id, archived.id, 'unassigned']);
   });
 
-  it('prefixes copied entries with their category name', () => {
+  it('copies report sections grouped by project and category with continuous numbering', () => {
+    const secondProject = { ...projects[0]!, id: 'project-b', name: '项目乙', position: 1 };
+    const emptyProject = { ...secondProject, id: 'project-empty', name: '空项目' };
+    const emptyCategory = { id: 'empty-category', name: '空分类', position: 2, archivedAt: null };
     const report: WeeklyReport = {
       id: 'report',
       weekYear: 2026,
@@ -217,18 +223,52 @@ describe('weekly report category presentation', () => {
       version: 1,
       author: { id: 'user', displayName: '测试用户', email: null, avatarUrl: null },
       items: [
-        item('ops', 'operations', '处理告警'),
+        { ...item('second-project', 'operations', '验证客户端'), projectId: secondProject.id },
+        item('blank-ops', 'operations', ' \n '),
+        item('empty-category', emptyCategory.id, '  '),
         item('dev', 'development', '完成接口改造'),
-        item('none', null, '整理记录')
+        item('ops', 'operations', '处理告警'),
+        { ...item('empty-project', 'operations', ''), projectId: emptyProject.id },
+        { ...item('none', 'missing-category', '整理记录'), projectId: null },
+        { ...item('empty-section', null, ' '), type: 'other' },
+        { ...item('plan', 'development', '跟进接口联调'), type: 'next_plan', progress: 'incomplete' }
       ],
       calendarDays: [],
       holidayDataAvailable: true
     };
 
-    const text = buildReportText(report, projects, categories);
-    expect(text).toContain('1. [运维] 处理告警');
-    expect(text).toContain('2. [开发] 完成接口改造');
-    expect(text).toContain('3. [未分类] 整理记录');
+    const text = buildReportText(
+      report,
+      [...projects, secondProject, emptyProject],
+      [...categories, emptyCategory]
+    );
+    expect(text.split('\n')).toEqual([
+      '第 33 周工作汇报（2026-08-10 至 2026-08-16）',
+      '汇报人：测试用户',
+      '',
+      '【本周完成】',
+      '项目甲',
+      '[运维]',
+      '1. 处理告警（已完成）',
+      '[开发]',
+      '2. 完成接口改造（已完成）',
+      '',
+      '项目乙',
+      '[运维]',
+      '3. 验证客户端（已完成）',
+      '',
+      '未归属',
+      '[未分类]',
+      '4. 整理记录（已完成）',
+      '',
+      '【其他记录】',
+      '无',
+      '',
+      '【下周计划】',
+      '项目甲',
+      '[开发]',
+      '1. 跟进接口联调（推进中）'
+    ]);
   });
 
   it('includes an occurrence date in copied text only when present', () => {
@@ -248,8 +288,8 @@ describe('weekly report category presentation', () => {
       holidayDataAvailable: true
     };
     const text = buildReportText(report, projects, categories);
-    expect(text).toContain('1. [开发] [2026-08-18] 完成日期展示');
-    expect(text).toContain('2. [开发] 没有日期');
+    expect(text).toContain('1. [2026-08-18] 完成日期展示');
+    expect(text).toContain('2. 没有日期');
   });
 
   it('inherits the last active category used by the project', () => {
