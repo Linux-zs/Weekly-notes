@@ -1835,6 +1835,15 @@ function summarizeMarkdown(content: string) {
     .trim();
 }
 
+function summarizeMarkdownFirstLine(content: string) {
+  return (
+    stripMarkdownImages(content)
+      .split(/\r?\n/)
+      .map((line) => line.replace(/[#*_`>]/g, '').replace(/\s+/g, ' ').trim())
+      .find(Boolean) ?? ''
+  );
+}
+
 type Attachment = {
   id: string;
   originalName: string;
@@ -2201,7 +2210,7 @@ function ReportItemRow({
       </button>
     </div>
   );
-  const displayContent = summarizeMarkdown(content) || (content.trim() ? '点击打开详情' : '点击填写内容');
+  const displayContent = summarizeMarkdownFirstLine(content) || (content.trim() ? '点击打开详情' : '点击填写内容');
 
   return (
     <article
